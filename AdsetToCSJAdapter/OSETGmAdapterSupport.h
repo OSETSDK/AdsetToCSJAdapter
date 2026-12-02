@@ -58,13 +58,22 @@ static inline void OSETGmReportBidResult(id ad, BUMMediaBidResult *result) {
         NSMutableDictionary *info = [NSMutableDictionary dictionary];
         // 与 OSETBaseAd 的公开字段值一致；使用字面量兼容尚未导出常量的旧 SDK。
         info[@"biddingExtra"] = @{@"mediation" : @"GroMore", @"win" : @(win)};
-        if (win && [result respondsToSelector:@selector(winnerPrice)]) {
+        if ([result respondsToSelector:@selector(winnerPrice)]) {
             NSInteger price = result.winnerPrice;
-            if (price > 0) {
+            if (win && price > 0) {
+                info[@"biddingPrice"] = @(price);
+            } else if (!win && price >= 0) {
+                info[@"winPrice"] = @(price);
                 info[@"biddingPrice"] = @(price);
             }
         }
-        // GroMore 仅提供失败描述，没有可直接映射的失败原因枚举，交由 SDK 使用默认原因。
+        // 平台描述用于日志，渠道通知保留标准枚举，避免将文本当作原因码。
+        if (!win) {
+            info[@"lossReason"] = @(OSETBiddingFailureReasonOther);
+            if ([result.lossDescription isKindOfClass:NSString.class] && result.lossDescription.length) {
+                info[@"rawLossReason"] = result.lossDescription;
+            }
+        }
         if (win) {
             [(id<OSETGmBiddingReporting>)ad reportBiddingWinWithInfo:info.copy];
         } else {
